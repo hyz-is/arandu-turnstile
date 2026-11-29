@@ -1,4 +1,4 @@
-github.com/arandu-io/hesape v0.109.0 h1:C48cBFs5SR7Iha7ushxVMmGGIAhcYQ/zdykReMVgjpg=
-github.com/arandu-io/hesape v0.109.0/go.mod h1:wwVHND0vi2S1Fynb/47PPzKqzTmfAHNXZUMlbxNI2T4=
-github.com/arandu-io/kyse v0.53.1 h1:E5W7anxYjf/dA6xKnOlwf7dhn9YmHBu1OQ+6sdO/uLw=
-github.com/arandu-io/kyse v0.53.1/go.mod h1:jWPYDdE+QJbPxg1/GDuHz/VK1QWstP+j/nQmepGVuAA=
+github.com/arandu-io/hesape v0.111.1 h1:YPb0NIjGKhi4lOxLQaalZ+aNCxZbB1UTgf/Da2GU+/w=
+github.com/arandu-io/hesape v0.111.1/go.mod h1:wwVHND0vi2S1Fynb/47PPzKqzTmfAHNXZUMlbxNI2T4=
+github.com/arandu-io/kyse v0.55.1 h1:pLHe2zp8XnjJN7vDvo0Bndlj17/SirvDoCK9lzHZeEc=
+github.com/arandu-io/kyse v0.55.1/go.mod h1:IQnir0La8H075Jmg2r3iqlVq4SWRYPaeCYYgA9h9SEI=
