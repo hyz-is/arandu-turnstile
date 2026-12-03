@@ -10,6 +10,28 @@ a release is corrected by another release and never by moving a tag.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
+### Added
+
+- A send pressed before the token has arrived is held, not refused. The form's
+  send buttons are disabled and marked `aria-busy` (and say `WidgetProps.PendingLabel`
+  when it is written), and the form is sent by itself, with the button that was
+  pressed, the moment the token is in the field. A challenge that errors frees
+  the buttons without sending and starts again. Before, the server refused the
+  form for the missing token and the person had to press again.
+- `WidgetProps.PendingLabel`, the words the send buttons say while they wait
+  ("Verificando..."). Empty keeps the buttons' own text.
+- The widget's root element reports the challenge in `data-turnstile-state`:
+  `solving`, `interactive` (a person has to act), `ready` (the token is in the
+  form) or `failed`, for a page to style and a test to read.
+
+### Changed
+
+- The client script starts loading Cloudflare's script as soon as it runs on a
+  page that draws the widget, and no longer waits for `arandu.ui` to mount the
+  behaviour.
+
 ## [0.5.0] - 2026-11-16
 
 ### Added

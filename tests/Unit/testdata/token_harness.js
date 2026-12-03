@@ -403,7 +403,7 @@ const scenarios = {
     const form = element('form');
     const ctx = {
       props: { sitekey: 'site', action: 'signup', theme: 'dark' },
-      element: { querySelector: (selector) => (selector === '[data-part="widget"]' ? part : null), closest: (tag) => (tag === 'form' ? form : null) },
+      element: Object.assign(element('div'), { querySelector: (selector) => (selector === '[data-part="widget"]' ? part : null), closest: (tag) => (tag === 'form' ? form : null) }),
     };
     hooks.mounted(ctx);
     await settle();
@@ -412,8 +412,8 @@ const scenarios = {
     assert.equal(env.widgets[0].options.sitekey, 'site');
     assert.equal(env.widgets[0].options.action, 'signup');
     assert.equal(env.widgets[0].options.theme, 'dark');
-    assert.equal('callback' in env.widgets[0].options, false);
     assert.equal('appearance' in env.widgets[0].options, false);
+    assert.equal(ctx.element.getAttribute('data-turnstile-state'), 'solving');
 
     form.fire('ypy:finally:request');
     assert.equal(env.widgets[0].resets, 1);
@@ -421,6 +421,7 @@ const scenarios = {
     hooks.destroyed(ctx);
     assert.equal(env.widgets[0].removed, true);
     assert.equal((form.listeners['ypy:finally:request'] || []).length, 0);
+    assert.equal((form.listeners.submit || []).length, 0);
   },
 
   async 'a widget destroyed before the script arrived is never drawn'() {
@@ -428,7 +429,7 @@ const scenarios = {
     const hooks = env.definitions.turnstile;
     const ctx = {
       props: { sitekey: 'site' },
-      element: { querySelector: () => element('div'), closest: () => null },
+      element: Object.assign(element('div'), { querySelector: () => element('div'), closest: () => null }),
     };
     hooks.mounted(ctx);
     hooks.destroyed(ctx);
@@ -438,9 +439,76 @@ const scenarios = {
 
   async 'the widget behaviour does nothing without a site key'() {
     const env = page({ ui: true });
-    env.definitions.turnstile.mounted({ props: {}, element: { querySelector: () => element('div'), closest: () => null } });
+    env.definitions.turnstile.mounted({ props: {}, element: Object.assign(element('div'), { querySelector: () => element('div'), closest: () => null }) });
     await settle();
     assert.equal(env.scripts.length, 0);
+  },
+
+  async 'a send pressed before the token is held, then sent by itself when the token arrives'() {
+    const env = page({ ui: true });
+    const { ctx, form, button, field, sent } = mountedForm(env, { sitekey: 'site', pendingLabel: 'Verificando...' });
+    await settle();
+
+    const press = pressSend(form, button);
+    assert.equal(press.prevented, true, 'a send with no token is not let through');
+    assert.equal(button.disabled, true);
+    assert.equal(button.attrs['aria-busy'], 'true');
+    assert.equal(button.textContent, 'Verificando...');
+    assert.equal(sent.length, 0, 'nothing is sent yet');
+
+    // Pressed again while waiting: still held, nothing doubled.
+    assert.equal(pressSend(form, button).prevented, true);
+
+    field.value = 'TOKEN';
+    env.widgets[0].options.callback('TOKEN');
+    assert.equal(button.disabled, false);
+    assert.equal(button.attrs['aria-busy'], undefined);
+    assert.equal(button.textContent, 'Entrar', 'the button says what it said');
+    assert.deepEqual(sent, [button], 'the form is sent with the button that was pressed');
+    assert.equal(ctx.element.getAttribute('data-turnstile-state'), 'ready');
+  },
+
+  async 'a send pressed with the token in the form is let through untouched'() {
+    const env = page({ ui: true });
+    const { form, button, field, sent } = mountedForm(env, { sitekey: 'site', pendingLabel: 'Verificando...' });
+    await settle();
+    field.value = 'TOKEN';
+    assert.equal(pressSend(form, button).prevented, false);
+    assert.equal(button.disabled, false);
+    assert.equal(sent.length, 0);
+  },
+
+  async 'a challenge that failed frees the held send without sending it, and starts again'() {
+    const env = page({ ui: true });
+    const { ctx, form, button, sent } = mountedForm(env, { sitekey: 'site' });
+    await settle();
+    pressSend(form, button);
+    assert.equal(button.disabled, true);
+    assert.equal(button.textContent, 'Entrar', 'with no pendingLabel the text stays');
+    env.widgets[0].options['error-callback']('300030');
+    assert.equal(button.disabled, false);
+    assert.equal(sent.length, 0);
+    assert.equal(ctx.element.getAttribute('data-turnstile-state'), 'failed');
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    assert.equal(env.widgets[0].resets, 1);
+  },
+
+  async 'the state follows the challenge: interactive when a person must act, solving after a renewal'() {
+    const env = page({ ui: true });
+    const { ctx, form } = mountedForm(env, { sitekey: 'site' });
+    await settle();
+    env.widgets[0].options['before-interactive-callback']();
+    assert.equal(ctx.element.getAttribute('data-turnstile-state'), 'interactive');
+    env.widgets[0].options.callback('T');
+    assert.equal(ctx.element.getAttribute('data-turnstile-state'), 'ready');
+    form.fire('ypy:finally:request');
+    assert.equal(ctx.element.getAttribute('data-turnstile-state'), 'solving');
+  },
+
+  async 'the script starts loading Cloudflare as soon as it runs on a page that draws the widget'() {
+    const env = page({ ui: true, marked: true });
+    await settle();
+    assert.equal(env.scripts.length, 1);
   },
 };
 
@@ -458,3 +526,48 @@ const scenarios = {
   }
   process.exit(failed ? 1 : 0);
 })();
+
+// fakeButton is a send button with the few members the behaviour touches.
+function fakeButton(label) {
+  return {
+    tagName: 'BUTTON', disabled: false, attrs: {}, nodes: [label], value: '',
+    get childNodes() { return this.nodes; },
+    get firstChild() { return this.nodes[0] === undefined ? null : this.nodes[0]; },
+    removeChild(node) { this.nodes = this.nodes.filter((n) => n !== node); },
+    appendChild(node) { this.nodes.push(node); },
+    setAttribute(name, value) { this.attrs[name] = String(value); },
+    removeAttribute(name) { delete this.attrs[name]; },
+    set textContent(value) { this.nodes = [value]; },
+    get textContent() { return this.nodes.join(''); },
+  };
+}
+
+// mountedForm mounts the widget behaviour inside a form with one send button
+// and the field Cloudflare writes the token into. sent collects the buttons the
+// form was sent with by requestSubmit.
+function mountedForm(env, props) {
+  const part = element('div');
+  const form = element('form');
+  const button = fakeButton('Entrar');
+  const field = { value: '' };
+  const sent = [];
+  form.isConnected = true;
+  form.querySelector = (selector) => (selector.includes('cf-turnstile-response') ? field : null);
+  form.querySelectorAll = () => [button];
+  form.requestSubmit = (submitter) => sent.push(submitter);
+  const root = Object.assign(element('div'), {
+    querySelector: (selector) => (selector === '[data-part="widget"]' ? part : null),
+    closest: (tag) => (tag === 'form' ? form : null),
+  });
+  const ctx = { props, element: root };
+  env.definitions.turnstile.mounted(ctx);
+  return { ctx, form, button, field, sent };
+}
+
+// pressSend delivers a submit event to the form the way the browser does, and
+// says whether the behaviour stopped it.
+function pressSend(form, submitter) {
+  const event = { type: 'submit', submitter, prevented: false, preventDefault() { this.prevented = true; }, stopImmediatePropagation() {} };
+  for (const fn of (form.listeners.submit || []).slice()) fn(event);
+  return event;
+}

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## v0.6.0
+
+Nothing to change in the code: no exported name changes, and a page that does
+nothing new behaves as before except that a send pressed too early now waits for
+the token instead of being refused. To say what the buttons show while they
+wait, set `WidgetProps.PendingLabel` ("Verificando..."). A page that preconnects
+to `https://challenges.cloudflare.com` in its head gets the script a little
+earlier on a cold connection.
+
 ## v0.5.0
 
 Nothing to change in the code: no exported Go name changes. A page that has no

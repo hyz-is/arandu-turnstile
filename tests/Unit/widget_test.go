@@ -69,6 +69,25 @@ func TestTheWidgetHandsItsOptionsToTheBehaviour(t *testing.T) {
 
 // A form answered with a morph must not empty the element Cloudflare draws
 // into: the answer holds that element with nothing in it.
+func TestThePendingLabelReachesTheBehaviourOnlyWhenWritten(t *testing.T) {
+	t.Parallel()
+	read := func(markup string) map[string]string {
+		var props map[string]string
+		if err := json.Unmarshal([]byte(attribute(t, markup, "data-kyse-props")), &props); err != nil {
+			t.Fatalf("props: %v", err)
+		}
+		return props
+	}
+	with := read(string(ui.Widget(ui.WidgetProps{SiteKey: turnstile.TestSiteKey, PendingLabel: "Verificando..."})))
+	if with["pendingLabel"] != "Verificando..." {
+		t.Errorf("pendingLabel = %q", with["pendingLabel"])
+	}
+	without := read(string(ui.Widget(ui.WidgetProps{SiteKey: turnstile.TestSiteKey})))
+	if _, ok := without["pendingLabel"]; ok {
+		t.Errorf("pendingLabel was handed over unwritten: %v", without)
+	}
+}
+
 func TestTheElementCloudflareDrawsIntoSurvivesAMorph(t *testing.T) {
 	t.Parallel()
 	markup := string(ui.Widget(ui.WidgetProps{SiteKey: turnstile.TestSiteKey}))

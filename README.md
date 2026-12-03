@@ -89,6 +89,18 @@ The widget writes its token into a hidden field named `turnstile.FieldName`
 below the challenge. After every YPY request its form sends, the widget is
 renewed, because a token can be spent only once.
 
+A send pressed before the token has arrived is held instead of refused: the
+form's send buttons are disabled and marked `aria-busy`, and the form is sent by
+itself, with the button that was pressed, when the token is in. Set
+`PendingLabel: "Verificando..."` to change what the buttons say while they wait;
+empty keeps their text. `Appearance: "interaction-only"` draws nothing unless
+Cloudflare needs a person to act. The widget's root reports the challenge in
+`data-turnstile-state` (`solving`, `interactive`, `ready` or `failed`).
+
+For the fastest start, the page's head can preconnect to the one origin
+(`<link rel="preconnect" href="https://challenges.cloudflare.com">`); the
+script itself starts loading as soon as the page runs it.
+
 Run `aru view:build` after installing, as for any component.
 
 ## Check it

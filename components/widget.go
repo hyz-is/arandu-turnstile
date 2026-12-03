@@ -38,6 +38,11 @@ const DefaultNoScriptText = "Turn on JavaScript to confirm that you are not a ro
 // A refusal comes back from Page under turnstile.FieldName and is drawn below
 // the challenge, the way a field draws the message of its rule.
 //
+// A send pressed before the token has arrived is not refused: the form's
+// buttons are disabled (and say PendingLabel) and the form is sent by itself
+// when the token is in. The root element reports where the challenge is in
+// data-turnstile-state: solving, interactive, ready or failed.
+//
 // It publishes root, widget, noscript and error.
 type WidgetProps struct {
 	// ComponentProps is the class, attributes and parts the caller adds.
@@ -61,6 +66,11 @@ type WidgetProps struct {
 	// Appearance is "always", "execute" or "interaction-only". Empty is
 	// always; interaction-only draws nothing until a person has to act.
 	Appearance string
+	// PendingLabel is what the form's send buttons say while a send that was
+	// pressed before the token arrived waits for it ("Verificando..."). The
+	// form is sent by itself when the token is there. Empty keeps the buttons'
+	// own text and only disables them while they wait.
+	PendingLabel string
 	// NoScript is what a browser without script is shown. Empty is
 	// DefaultNoScriptText.
 	NoScript string
@@ -93,6 +103,9 @@ func (p WidgetProps) NoScriptText() string {
 func (p WidgetProps) RootAttrs() map[string]string {
 	if p.Behavior.Name == "" {
 		props := map[string]any{"sitekey": p.SiteKey}
+		if p.PendingLabel != "" {
+			props["pendingLabel"] = p.PendingLabel
+		}
 		for name, value := range map[string]string{
 			"action": p.Action, "cData": p.CData, "theme": p.Theme, "size": p.Size,
 			"language": p.Language, "appearance": p.Appearance,
@@ -112,7 +125,7 @@ func (p WidgetProps) ErrorID() string { return turnstile.FieldName + "-error" }
 // PartNames are the parts this component publishes.
 func (p WidgetProps) PartNames() []string { return []string{"root", "widget", "noscript", "error"} }
 
-//line components/widget.go:116
+//line components/widget.go:129
 
 // Widget renders the widget component.
 func Widget(kyse__props WidgetProps) kyse__template.HTML {
@@ -131,16 +144,16 @@ func Widget(kyse__props WidgetProps) kyse__template.HTML {
 	if kyse__err == nil {
 		_, kyse__err = kyse__io.WriteString(kyse__w, "\tdata-part=\"root\"\n")
 	}
-//line components/widget.kyse.go:110
+//line components/widget.kyse.go:123
 	if kyse__d.RootClass() != "" {
-//line components/widget.go:137
+//line components/widget.go:150
 		if kyse__err == nil {
 			_, kyse__err = kyse__io.WriteString(kyse__w, "\t\tclass=\"")
 		}
 		if kyse__err == nil {
-//line components/widget.kyse.go:111
+//line components/widget.kyse.go:124
 			_, kyse__err = kyse__io.WriteString(kyse__w, kyse__view.TextAttr(kyse__d.RootClass()))
-//line components/widget.go:144
+//line components/widget.go:157
 		}
 		if kyse__err == nil {
 			_, kyse__err = kyse__io.WriteString(kyse__w, "\"\n")
@@ -148,11 +161,11 @@ func Widget(kyse__props WidgetProps) kyse__template.HTML {
 	}
 	if kyse__err == nil {
 		var kyse__v1 string
-//line components/widget.kyse.go:113
+//line components/widget.kyse.go:126
 		kyse__v1, kyse__err = kyse__view.Attributes(kyse__d.RootAttrs())
-//line components/widget.go:154
+//line components/widget.go:167
 		if kyse__err != nil {
-			kyse__err = kyse__fmt.Errorf("%s: %w", "components/widget.kyse.go:113", kyse__err)
+			kyse__err = kyse__fmt.Errorf("%s: %w", "components/widget.kyse.go:126", kyse__err)
 		} else {
 			_, kyse__err = kyse__io.WriteString(kyse__w, kyse__v1)
 		}
@@ -169,31 +182,31 @@ func Widget(kyse__props WidgetProps) kyse__template.HTML {
 	if kyse__err == nil {
 		_, kyse__err = kyse__io.WriteString(kyse__w, "\t\typy-preserve=\"children\"\n")
 	}
-//line components/widget.kyse.go:118
+//line components/widget.kyse.go:131
 	if kyse__d.PartClass("widget") != "" {
-//line components/widget.go:175
+//line components/widget.go:188
 		if kyse__err == nil {
 			_, kyse__err = kyse__io.WriteString(kyse__w, "\t\t\tclass=\"")
 		}
 		if kyse__err == nil {
-//line components/widget.kyse.go:119
+//line components/widget.kyse.go:132
 			_, kyse__err = kyse__io.WriteString(kyse__w, kyse__view.TextAttr(kyse__d.PartClass("widget")))
-//line components/widget.go:182
+//line components/widget.go:195
 		}
 		if kyse__err == nil {
 			_, kyse__err = kyse__io.WriteString(kyse__w, "\"\n")
 		}
 	}
-//line components/widget.kyse.go:121
+//line components/widget.kyse.go:134
 	if kyse__d.Error() != "" {
-//line components/widget.go:190
+//line components/widget.go:203
 		if kyse__err == nil {
 			_, kyse__err = kyse__io.WriteString(kyse__w, "\t\t\taria-describedby=\"")
 		}
 		if kyse__err == nil {
-//line components/widget.kyse.go:122
+//line components/widget.kyse.go:135
 			_, kyse__err = kyse__io.WriteString(kyse__w, kyse__view.TextAttr(kyse__d.ErrorID()))
-//line components/widget.go:197
+//line components/widget.go:210
 		}
 		if kyse__err == nil {
 			_, kyse__err = kyse__io.WriteString(kyse__w, "\"\n")
@@ -201,11 +214,11 @@ func Widget(kyse__props WidgetProps) kyse__template.HTML {
 	}
 	if kyse__err == nil {
 		var kyse__v2 string
-//line components/widget.kyse.go:124
+//line components/widget.kyse.go:137
 		kyse__v2, kyse__err = kyse__view.Attributes(kyse__d.PartAttrs("widget"))
-//line components/widget.go:207
+//line components/widget.go:220
 		if kyse__err != nil {
-			kyse__err = kyse__fmt.Errorf("%s: %w", "components/widget.kyse.go:124", kyse__err)
+			kyse__err = kyse__fmt.Errorf("%s: %w", "components/widget.kyse.go:137", kyse__err)
 		} else {
 			_, kyse__err = kyse__io.WriteString(kyse__w, kyse__v2)
 		}
@@ -226,20 +239,20 @@ func Widget(kyse__props WidgetProps) kyse__template.HTML {
 		_, kyse__err = kyse__io.WriteString(kyse__w, "\t\t\tclass=\"")
 	}
 	if kyse__err == nil {
-//line components/widget.kyse.go:129
+//line components/widget.kyse.go:142
 		_, kyse__err = kyse__io.WriteString(kyse__w, kyse__view.TextAttr(kyse__d.PartClass("noscript", "text-muted-foreground text-sm")))
-//line components/widget.go:232
+//line components/widget.go:245
 	}
 	if kyse__err == nil {
 		_, kyse__err = kyse__io.WriteString(kyse__w, "\"\n")
 	}
 	if kyse__err == nil {
 		var kyse__v3 string
-//line components/widget.kyse.go:130
+//line components/widget.kyse.go:143
 		kyse__v3, kyse__err = kyse__view.Attributes(kyse__d.PartAttrs("noscript"))
-//line components/widget.go:241
+//line components/widget.go:254
 		if kyse__err != nil {
-			kyse__err = kyse__fmt.Errorf("%s: %w", "components/widget.kyse.go:130", kyse__err)
+			kyse__err = kyse__fmt.Errorf("%s: %w", "components/widget.kyse.go:143", kyse__err)
 		} else {
 			_, kyse__err = kyse__io.WriteString(kyse__w, kyse__v3)
 		}
@@ -248,9 +261,9 @@ func Widget(kyse__props WidgetProps) kyse__template.HTML {
 		_, kyse__err = kyse__io.WriteString(kyse__w, "\t\t>")
 	}
 	if kyse__err == nil {
-//line components/widget.kyse.go:131
+//line components/widget.kyse.go:144
 		_, kyse__err = kyse__io.WriteString(kyse__w, kyse__template.HTMLEscapeString(kyse__view.Text(kyse__d.NoScriptText())))
-//line components/widget.go:254
+//line components/widget.go:267
 	}
 	if kyse__err == nil {
 		_, kyse__err = kyse__io.WriteString(kyse__w, "</p>\n")
@@ -258,9 +271,9 @@ func Widget(kyse__props WidgetProps) kyse__template.HTML {
 	if kyse__err == nil {
 		_, kyse__err = kyse__io.WriteString(kyse__w, "\t</noscript>\n")
 	}
-//line components/widget.kyse.go:133
+//line components/widget.kyse.go:146
 	if kyse__d.Error() != "" {
-//line components/widget.go:264
+//line components/widget.go:277
 		if kyse__err == nil {
 			_, kyse__err = kyse__io.WriteString(kyse__w, "\t\t<p\n")
 		}
@@ -271,9 +284,9 @@ func Widget(kyse__props WidgetProps) kyse__template.HTML {
 			_, kyse__err = kyse__io.WriteString(kyse__w, "\t\t\tid=\"")
 		}
 		if kyse__err == nil {
-//line components/widget.kyse.go:136
+//line components/widget.kyse.go:149
 			_, kyse__err = kyse__io.WriteString(kyse__w, kyse__view.TextAttr(kyse__d.ErrorID()))
-//line components/widget.go:277
+//line components/widget.go:290
 		}
 		if kyse__err == nil {
 			_, kyse__err = kyse__io.WriteString(kyse__w, "\"\n")
@@ -282,9 +295,9 @@ func Widget(kyse__props WidgetProps) kyse__template.HTML {
 			_, kyse__err = kyse__io.WriteString(kyse__w, "\t\t\tclass=\"")
 		}
 		if kyse__err == nil {
-//line components/widget.kyse.go:137
+//line components/widget.kyse.go:150
 			_, kyse__err = kyse__io.WriteString(kyse__w, kyse__view.TextAttr(kyse__d.PartClass("error", "text-destructive text-sm")))
-//line components/widget.go:288
+//line components/widget.go:301
 		}
 		if kyse__err == nil {
 			_, kyse__err = kyse__io.WriteString(kyse__w, "\"\n")
@@ -294,11 +307,11 @@ func Widget(kyse__props WidgetProps) kyse__template.HTML {
 		}
 		if kyse__err == nil {
 			var kyse__v4 string
-//line components/widget.kyse.go:139
+//line components/widget.kyse.go:152
 			kyse__v4, kyse__err = kyse__view.Attributes(kyse__d.PartAttrs("error"))
-//line components/widget.go:300
+//line components/widget.go:313
 			if kyse__err != nil {
-				kyse__err = kyse__fmt.Errorf("%s: %w", "components/widget.kyse.go:139", kyse__err)
+				kyse__err = kyse__fmt.Errorf("%s: %w", "components/widget.kyse.go:152", kyse__err)
 			} else {
 				_, kyse__err = kyse__io.WriteString(kyse__w, kyse__v4)
 			}
@@ -307,9 +320,9 @@ func Widget(kyse__props WidgetProps) kyse__template.HTML {
 			_, kyse__err = kyse__io.WriteString(kyse__w, "\t\t>")
 		}
 		if kyse__err == nil {
-//line components/widget.kyse.go:140
+//line components/widget.kyse.go:153
 			_, kyse__err = kyse__io.WriteString(kyse__w, kyse__template.HTMLEscapeString(kyse__view.Text(kyse__d.Error())))
-//line components/widget.go:313
+//line components/widget.go:326
 		}
 		if kyse__err == nil {
 			_, kyse__err = kyse__io.WriteString(kyse__w, "</p>\n")
@@ -320,11 +333,11 @@ func Widget(kyse__props WidgetProps) kyse__template.HTML {
 	}
 	if kyse__err == nil {
 		var kyse__v5 string
-//line components/widget.kyse.go:142
+//line components/widget.kyse.go:155
 		kyse__v5, kyse__err = kyse__view.TextURL(view.Asset(turnstile.ScriptAsset))
-//line components/widget.go:326
+//line components/widget.go:339
 		if kyse__err != nil {
-			kyse__err = kyse__fmt.Errorf("%s: %w", "components/widget.kyse.go:142", kyse__err)
+			kyse__err = kyse__fmt.Errorf("%s: %w", "components/widget.kyse.go:155", kyse__err)
 		} else {
 			_, kyse__err = kyse__io.WriteString(kyse__w, kyse__v5)
 		}

@@ -18,6 +18,11 @@
  * Cloudflare's scan of the page -- a scan that runs once, on load, and misses
  * every widget a swap brings in afterwards.
  *
+ * A send pressed before the token has arrived is held, not refused: the form's
+ * buttons are disabled (and say the widget's pendingLabel) and the form is sent
+ * again with form.requestSubmit(submitter) the moment the token is in the field.
+ * The widget's root reports its progress in data-turnstile-state.
+ *
  * A token is single-use. When the form around a widget sends a request with
  * YPY and the widget is still on the page afterwards -- the form was refused
  * and only its messages were merged in -- the widget is reset, so the next
@@ -44,6 +49,8 @@
 	var OPTIONS = ['action', 'cData', 'theme', 'size', 'language', 'appearance'];
 	/* How long token() waits for a person or for Cloudflare, in milliseconds. */
 	var WAIT = 60000;
+	/* The field Cloudflare writes the token into: turnstile.FieldName. */
+	var FIELD = 'cf-turnstile-response';
 
 	var loading = null;
 
@@ -278,6 +285,14 @@
 
 	arandu.turnstile = { behavior: 'turnstile', token: token, prepare: prepare };
 
+	/* A page that draws the widget starts loading Cloudflare's script now, as this
+	 * file runs, and not when arandu.ui gets round to mounting the behaviour: the
+	 * challenge is the slowest thing a form waits for, and every millisecond it
+	 * starts earlier is one a person does not wait. */
+	if (document.querySelector('[data-kyse-behavior="turnstile"]')) {
+		load().then(null, function () { /* load has said why on the console */ });
+	}
+
 	if (!arandu.ui || typeof arandu.ui.define !== 'function') {
 		/* A page that only asks for tokens needs no arandu.ui. One that drew the
 		 * widget does, and is told. */
@@ -287,11 +302,88 @@
 		return;
 	}
 
+	/* How long a send that was pressed before the token arrived is held, in
+	 * milliseconds. Past it the form is let go as it is, and the server answers
+	 * with the message a missing token gets. */
+	var HOLD = 30000;
+
+	/* The state the widget's root element reports in data-turnstile-state, for a
+	 * page to style and for a test to read: solving (waiting for Cloudflare),
+	 * interactive (a person has to act), ready (the token is in the form) and
+	 * failed (the challenge errored; it is started again). */
+	function setState(ctx, state) {
+		ctx.element.setAttribute('data-turnstile-state', state);
+	}
+
 	arandu.ui.define('turnstile', {
 		mounted: function (ctx) {
 			var props = ctx.props || {};
 			var target = ctx.element.querySelector('[data-part="widget"]');
 			if (!target || !props.sitekey) return;
+			var form = ctx.element.closest('form');
+			ctx.form = form;
+			setState(ctx, 'solving');
+
+			/* hold is the send that was pressed before the token arrived. The
+			 * person asked for something and gets it: the buttons show that the
+			 * check is running instead of the form being refused, and the form is
+			 * sent by itself the moment the token is there. */
+			var held = null;
+
+			function field() {
+				return form ? form.querySelector('input[name="' + FIELD + '"]') : null;
+			}
+			function hasToken() {
+				var input = field();
+				return !!(input && input.value);
+			}
+			function buttons() {
+				return form ? Array.prototype.slice.call(form.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]')) : [];
+			}
+			function busy() {
+				var saved = buttons().map(function (button) {
+					var entry = { button: button, disabled: button.disabled, nodes: Array.prototype.slice.call(button.childNodes), value: button.value };
+					button.setAttribute('aria-busy', 'true');
+					if (props.pendingLabel) {
+						if (button.tagName === 'INPUT') button.value = props.pendingLabel; else button.textContent = props.pendingLabel;
+					}
+					button.disabled = true;
+					return entry;
+				});
+				return function restore() {
+					saved.forEach(function (entry) {
+						entry.button.disabled = entry.disabled;
+						entry.button.removeAttribute('aria-busy');
+						if (entry.button.tagName === 'INPUT') {
+							entry.button.value = entry.value;
+						} else {
+							while (entry.button.firstChild) entry.button.removeChild(entry.button.firstChild);
+							entry.nodes.forEach(function (node) { entry.button.appendChild(node); });
+						}
+					});
+				};
+			}
+			function release(send) {
+				if (!held) return;
+				var current = held;
+				held = null;
+				clearTimeout(current.timer);
+				current.restore();
+				if (send && !ctx.gone && form.isConnected) {
+					if (typeof form.requestSubmit === 'function') form.requestSubmit(current.submitter || undefined);
+					else form.submit();
+				}
+			}
+			ctx.onSubmit = function (event) {
+				if (ctx.gone || hasToken()) return;
+				/* Pressed with no token yet: wait for it rather than send a form the
+				 * server would refuse for the missing token. */
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				if (held) return;
+				held = { submitter: event.submitter || null, restore: busy(), timer: setTimeout(function () { release(true); }, HOLD) };
+			};
+			if (form) form.addEventListener('submit', ctx.onSubmit, true);
 
 			load().then(function (turnstile) {
 				if (ctx.gone) return;
@@ -299,15 +391,32 @@
 				for (var i = 0; i < OPTIONS.length; i++) {
 					if (props[OPTIONS[i]]) options[OPTIONS[i]] = props[OPTIONS[i]];
 				}
+				options.callback = function (token) {
+					/* Cloudflare writes the field before it calls this; if it ever did
+					 * not, the token is put there so the held form is not held again. */
+					var input = field();
+					if (input && !input.value && token) input.value = token;
+					setState(ctx, 'ready');
+					release(true);
+				};
+				options['error-callback'] = function () {
+					setState(ctx, 'failed');
+					release(false);
+					/* Start again, so the next press has a challenge to wait for. */
+					setTimeout(function () { if (!ctx.gone && ctx.widget !== undefined) turnstile.reset(ctx.widget); }, 1000);
+				};
+				options['expired-callback'] = function () { setState(ctx, 'solving'); };
+				options['timeout-callback'] = function () { setState(ctx, 'failed'); };
+				options['before-interactive-callback'] = function () { setState(ctx, 'interactive'); };
+				options['after-interactive-callback'] = function () { if (!hasToken()) setState(ctx, 'solving'); };
 				ctx.widget = turnstile.render(target, options);
 			}, function () { /* load has said why on the console */ });
 
-			var form = ctx.element.closest('form');
 			if (!form) return;
-			ctx.form = form;
 			ctx.renew = function () {
 				if (ctx.gone || ctx.widget === undefined || !window.turnstile) return;
 				if (!document.documentElement.contains(ctx.element)) return;
+				setState(ctx, 'solving');
 				window.turnstile.reset(ctx.widget);
 			};
 			form.addEventListener('ypy:finally:request', ctx.renew);
@@ -315,6 +424,7 @@
 		destroyed: function (ctx) {
 			ctx.gone = true;
 			if (ctx.form && ctx.renew) ctx.form.removeEventListener('ypy:finally:request', ctx.renew);
+			if (ctx.form && ctx.onSubmit) ctx.form.removeEventListener('submit', ctx.onSubmit, true);
 			if (ctx.widget !== undefined && window.turnstile) window.turnstile.remove(ctx.widget);
 		},
 	});

@@ -30,6 +30,11 @@ const DefaultNoScriptText = "Turn on JavaScript to confirm that you are not a ro
 // A refusal comes back from Page under turnstile.FieldName and is drawn below
 // the challenge, the way a field draws the message of its rule.
 //
+// A send pressed before the token has arrived is not refused: the form's
+// buttons are disabled (and say PendingLabel) and the form is sent by itself
+// when the token is in. The root element reports where the challenge is in
+// data-turnstile-state: solving, interactive, ready or failed.
+//
 // It publishes root, widget, noscript and error.
 type WidgetProps struct {
 	// ComponentProps is the class, attributes and parts the caller adds.
@@ -53,6 +58,11 @@ type WidgetProps struct {
 	// Appearance is "always", "execute" or "interaction-only". Empty is
 	// always; interaction-only draws nothing until a person has to act.
 	Appearance string
+	// PendingLabel is what the form's send buttons say while a send that was
+	// pressed before the token arrived waits for it ("Verificando..."). The
+	// form is sent by itself when the token is there. Empty keeps the buttons'
+	// own text and only disables them while they wait.
+	PendingLabel string
 	// NoScript is what a browser without script is shown. Empty is
 	// DefaultNoScriptText.
 	NoScript string
@@ -85,6 +95,9 @@ func (p WidgetProps) NoScriptText() string {
 func (p WidgetProps) RootAttrs() map[string]string {
 	if p.Behavior.Name == "" {
 		props := map[string]any{"sitekey": p.SiteKey}
+		if p.PendingLabel != "" {
+			props["pendingLabel"] = p.PendingLabel
+		}
 		for name, value := range map[string]string{
 			"action": p.Action, "cData": p.CData, "theme": p.Theme, "size": p.Size,
 			"language": p.Language, "appearance": p.Appearance,
